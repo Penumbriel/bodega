@@ -65,6 +65,69 @@ atualização do sistema sem terminal.
   Aparência: seguir tema/cor do iNiR; mostrar status do
   `bodegad` e versão.
 
+## Alpha 1 — só o daemon (2026-12-09)
+
+Escopo escolhido pelo Dudu: o `bodegad` de verdade, sem QML
+(a QML fica para a Alpha 2). O que foi implementado:
+
+- **D-Bus `org.bodega.Store`** em `/org/bodega/Store`, sessão do
+  usuário (`crates/bodegad/src/store.rs`, zbus 4 + tokio):
+  `Search`, `Install`, `Remove`, `CheckUpdates`, `UpdateAll`,
+  `EnableAUR`, `DisableAUR`, `AurEnabled`, `GetPkgbuild`;
+  sinais `JobProgress`, `JobFinished`, `AurEnabledChanged`.
+- **Fila de jobs** (`jobs.rs`): FIFO, um por vez, em background.
+  `Install`/`Remove`/`UpdateAll` devolvem o `job_id` na hora;
+  o progresso (com `%` extraído da saída) e o fim chegam
+  pelos sinais. Desligar o AUR cancela jobs do AUR enfileirados.
+- **Busca oficial** via `pacman -Ss`; **updates** via `pacman -Sy`
+  + `pacman -Qu`; **updates do AUR** comparando os estrangeiros
+  (`pacman -Qm`) com a RPC, via `vercmp`.
+- **AUR** (`aur.rs`, ureq + rustls): busca e info na RPC v5,
+  PKGBUILD cru via cgit. Instalar do AUR exige o AUR ligado,
+  `GetPkgbuild` antes (marca o pacote como revisado em memória)
+  e `confirm=true` no `Install`. Sem isso, o job nem entra na
+  fila. A revisão não sobrevive a reinícios do daemon.
+- **Config**: `aur_enabled` persiste em `~/.config/bodega/config.toml`
+  ao ligar/desligar (mesmo formato de antes); `enable/disable`
+  emitem `AurEnabledChanged`.
+
+### Decisões
+
+- **Backend: subprocessos, não libalpm.** A crate `alpm` foi
+  avaliada e descartada para a Alpha 1: o `alpm-sys` gera bindings
+  com `bindgen`, que exige `libclang` — dependência nova de build
+  que o container do CI não tem garantida. As operações vão por
+  `pacman`/`paru` atrás do trait `Backend` (`backend.rs`); a Beta
+  troca pela libalpm implementando o mesmo trait, sem tocar na
+  fila, no D-Bus ou na QML.
+- **Privilégio via `pkexec` com fallback.** Comandos `pacman` que
+  escrevem no sistema rodam via `pkexec` quando ele existe (o
+  polkit pede a senha na interface gráfica); sem `pkexec`, roda
+  direto e o erro aparece no `job_finished`. O `paru` nunca vai
+  por `pkexec`: ele se recusa a rodar como root e escala sozinho
+  via `sudo` — e o `Install` do AUR usa `--skipreview` porque a
+  revisão do PKGBUILD já aconteceu no `GetPkgbuild`.
+- **Dependências mínimas, sem libs de sistema novas:** `tokio`,
+  `zbus 4` (feature `tokio`, sem `async-io`), `ureq` com rustls
+  (sem OpenSSL), `async-trait`, `serde_json`. O `Cargo.lock` está
+  commitado no repo; o CI continua gerando/atualizando o dele.
+- **Erros nunca são escondidos:** falha de comando devolve o
+  stderr (últimos 2000 caracteres) na mensagem do `job_finished`.
+
+### Limitações conhecidas
+
+- `CheckUpdates` não informa o repositório oficial exato
+  (`repository` fica vazio): o `pacman -Qu` não o inclui. A Beta
+  com libalpm resolve isso.
+- O daemon precisa do barramento D-Bus da sessão; fora da sessão
+  gráfica ele sai com erro claro. Sem `pkexec` e sem root, os
+  comandos de escrita do `pacman` falham (e o erro é reportado).
+- O `paru` chama `sudo` internamente: sem `sudo` sem senha ou sem
+  terminal, a instalação do AUR pode pedir senha e falhar.
+- Sem `Cargo.lock` no tarball da tag o CI gerava o dele; agora o
+  lockfile está no repo e o `cargo build --release --locked` do
+  PKGBUILD usa ele.
+
 ## Próximos passos
 
 1. Criar repo no GitHub (Dudu cria pelo site — API dá 403 —

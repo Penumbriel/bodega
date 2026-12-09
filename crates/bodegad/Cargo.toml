@@ -10,5 +10,10 @@ name = "bodegad"
 path = "src/main.rs"
 
 [dependencies]
+async-trait = "0.1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "io-util", "time"] }
 toml = "0.8"
+ureq = { version = "2", features = ["tls", "json"] }
+zbus = { version = "4", default-features = false, features = ["tokio"] }
