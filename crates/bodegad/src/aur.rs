@@ -1,8 +1,15 @@
 //! Cliente da API RPC do AUR (`https://aur.archlinux.org/rpc/?v=5`).
 //!
-//! Tudo aqui é HTTP puro com `ureq` (rustls, sem OpenSSL). As chamadas
-//! de rede são bloqueantes e rodam em `spawn_blocking` — o D-Bus nunca
-//! fica esperando rede na task principal.
+//! Tudo aqui é HTTP via `curl` em subprocesso. A primeira versão usava
+//! `ureq` (rustls/`ring`), mas o CI quebrou na ligação do `ring`
+//! (`ld.lld: error: undefined symbol: ring_core_0_17_14_...` — o
+//! `ring` não linka no container Arch). O `curl` existe em qualquer
+//! Arch (o `pacman` depende da libcurl e o binário vem no sistema da
+//! Penumbriel); sem ele, o erro é claro em vez de silencioso. Sem
+//! TLS em Rust no binário, o build do CI fica menor e mais rápido.
+//!
+//! As chamadas de rede são bloqueantes e rodam em `spawn_blocking` —
+//! o D-Bus nunca fica esperando rede na task principal.
 
 use serde::Deserialize;
 
@@ -86,23 +93,38 @@ impl AurClient {
     }
 }
 
-/// GET bloqueante (ureq) dentro de `spawn_blocking`.
+/// GET bloqueante (`curl -sS`, com o código HTTP no fim da saída)
+/// dentro de `spawn_blocking`.
 async fn get_text(url: &str) -> Result<String, String> {
     let url = url.to_string();
     tokio::task::spawn_blocking(move || {
-        ureq::get(&url)
-            .call()
-            .map_err(|e| match e {
-                ureq::Error::Status(404, _) => {
-                    format!("não encontrado no AUR ({url})")
-                }
-                ureq::Error::Status(code, _) => {
-                    format!("o AUR devolveu HTTP {code} ({url})")
-                }
-                other => format!("falha de rede ao falar com o AUR: {other}"),
-            })?
-            .into_string()
-            .map_err(|e| format!("falha ao ler a resposta do AUR: {e}"))
+        let output = std::process::Command::new("curl")
+            .args(["-sS", "-w", "\n%{http_code}", "--max-time", "30", &url])
+            .output()
+            .map_err(|e| {
+                format!("não consegui rodar o curl ({e}); o AUR precisa dele")
+            })?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "falha de rede ao falar com o AUR (curl exit {}): {}",
+                output.status.code().unwrap_or(-1),
+                detail.trim()
+            ));
+        }
+        let body = String::from_utf8(output.stdout)
+            .map_err(|e| format!("resposta do AUR não é UTF-8 válido: {e}"))?;
+        // Última linha é o `%{http_code}`; o resto é o corpo.
+        let (body, code) = match body.rsplit_once('\n') {
+            Some((body, code)) => (body.to_string(), code.trim().to_string()),
+            None => (body, String::new()),
+        };
+        match code.as_str() {
+            "200" => Ok(body),
+            "404" => Err(format!("não encontrado no AUR ({url})")),
+            "" => Err(format!("o AUR devolveu resposta sem código HTTP ({url})")),
+            other => Err(format!("o AUR devolveu HTTP {other} ({url})")),
+        }
     })
     .await
     .map_err(|e| format!("tarefa de rede interrompida: {e}"))?

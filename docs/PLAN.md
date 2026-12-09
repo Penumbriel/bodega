@@ -82,7 +82,7 @@ Escopo escolhido pelo Dudu: o `bodegad` de verdade, sem QML
 - **Busca oficial** via `pacman -Ss`; **updates** via `pacman -Sy`
   + `pacman -Qu`; **updates do AUR** comparando os estrangeiros
   (`pacman -Qm`) com a RPC, via `vercmp`.
-- **AUR** (`aur.rs`, ureq + rustls): busca e info na RPC v5,
+- **AUR** (`aur.rs`, `curl` em subprocesso): busca e info na RPC v5,
   PKGBUILD cru via cgit. Instalar do AUR exige o AUR ligado,
   `GetPkgbuild` antes (marca o pacote como revisado em memória)
   e `confirm=true` no `Install`. Sem isso, o job nem entra na
@@ -107,10 +107,17 @@ Escopo escolhido pelo Dudu: o `bodegad` de verdade, sem QML
   por `pkexec`: ele se recusa a rodar como root e escala sozinho
   via `sudo` — e o `Install` do AUR usa `--skipreview` porque a
   revisão do PKGBUILD já aconteceu no `GetPkgbuild`.
-- **Dependências mínimas, sem libs de sistema novas:** `tokio`,
-  `zbus 4` (feature `tokio`, sem `async-io`), `ureq` com rustls
-  (sem OpenSSL), `async-trait`, `serde_json`. O `Cargo.lock` está
-  commitado no repo; o CI continua gerando/atualizando o dele.
+- **Dependências mínimas, sem libs de sistema novas e sem TLS
+  em Rust:** `tokio`, `zbus 4` (feature `tokio`, sem `async-io`),
+  `async-trait`, `serde_json`. O `Cargo.lock` está commitado no
+  repo; o CI continua gerando/atualizando o dele.
+- **O AUR era `ureq` + rustls/`ring` — e o CI quebrou nele.**
+  A run 2 falhou na ligação do `ring` (`ld.lld: error: undefined
+  symbol: ring_core_0_17_14_...`) no container Arch. Trocado por
+  `curl` em subprocesso no `aur.rs`: o `curl` existe em qualquer
+  Arch, não precisa de mudança no workflow e o binário ficou
+  menor (8,4 MB → 5,5 MB). A RPC ao vivo foi testada (busca
+  "paru" devolve JSON com 40 resultados).
 - **Erros nunca são escondidos:** falha de comando devolve o
   stderr (últimos 2000 caracteres) na mensagem do `job_finished`.
 
