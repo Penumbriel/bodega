@@ -14,7 +14,7 @@
 #      Usa --nodeps porque `paru` é do AUR e não existe no pacman
 #      oficial — o pacote final continua listando as dependências
 #      normais no .PKGINFO.
-#   4. Cria a release v0.1.0-r<N> com o pacote anexado.
+#   4. Cria a release v0.1.0-alpha-r<N> com o pacote anexado.
 #
 # O pkgrel vira o número do run, então cada build tem um nome de
 # arquivo único: bodega-0.1.0-<run>-x86_64.pkg.tar.zst
@@ -71,8 +71,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-r${{ github.run_number }}
-          name: Bodega 0.1.0 (build ${{ github.run_number }})
+          tag_name: v0.1.0-alpha-r${{ github.run_number }}
+          name: Bodega 0.1.0 Alpha r${{ github.run_number }}
           body: |
             Build automático do commit `${{ github.sha }}`.
 
