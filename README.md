@@ -39,6 +39,18 @@ bodega/
 Fora do MVP (depois): Flatpak, vitrine/coleções, rollback
 com btrfs/snapper, atualização do sistema sem terminal.
 
+## Pacote e releases
+
+A cada commit na `main`, o GitHub Actions compila o pacote Arch e
+cria uma release com o `.pkg.tar.zst` anexado
+(`.github/workflows/build-release.yml`).
+
+Para instalar a última build:
+
+```sh
+sudo pacman -U bodega-0.1.0-*.pkg.tar.zst
+```
+
 ## Build (rascunho)
 
 ```sh

@@ -71,6 +71,12 @@ atualização do sistema sem terminal.
    e convida marcos-magnus como colaborador; commits sempre
    como marcos-magnus, regra permanente)
 2. Subir este esqueleto, ligar o CI para compilar o pacote
+   — feito em 2026-12-09: `.github/workflows/build-release.yml`
+   compila o pacote a cada push na main e cria uma release
+   `v0.1.0-r<N>` com o `.pkg.tar.zst` anexado. O pkgrel vira o
+   número do run; o Cargo.lock é gerado durante o build, porque
+   o PKGBUILD usa `cargo build --release --locked` e o lockfile
+   ainda não está commitado.
 3. Implementar o bodegad de verdade: libalpm, RPC do AUR,
    D-Bus, fila de instalação
 4. Ligar o QML ao D-Bus e testar o toggle do AUR ao vivo
