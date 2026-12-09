@@ -1,0 +1,11 @@
+[Unit]
+Description=Bodega daemon (loja Arch: oficial + AUR + D-Bus)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bodegad
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,14 @@
+[package]
+name = "bodegad"
+version = "0.1.0"
+edition = "2021"
+description = "Daemon da Bodega: libalpm + AUR + D-Bus"
+license = "MIT OR Apache-2.0"
+
+[[bin]]
+name = "bodegad"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
